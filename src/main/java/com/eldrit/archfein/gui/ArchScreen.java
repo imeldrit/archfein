@@ -833,6 +833,10 @@ public final class ArchScreen extends Screen {
                 c.popups, v -> c.popups = v);
         y = toggleRow(g, "set.coinFlip", x, y, width, "Coin flip reveal",
                 "A coin toss shows each roll; the chat line waits until it lands.", c.coinFlip, v -> c.coinFlip = v);
+        y = stepperRow(g, "set.flipMinPrice", x, y, width, "Coin flip minimum",
+                "Cheaper drops are still tracked, just without a coin. Exact: /af flipmin <coins>.",
+                c.flipMinPrice <= 0 ? "Off" : Fmt.coins(c.flipMinPrice), () -> c.flipMinPrice = minPriceStep(c.flipMinPrice, -1),
+                () -> c.flipMinPrice = minPriceStep(c.flipMinPrice, 1));
         y = toggleRow(g, "set.coinFlipPlayer", x, y, width, "Cinematic coin flip",
                 "Your own player flicks the coin on a black screen. Off: just the coin.", c.coinFlipPlayer,
                 v -> c.coinFlipPlayer = v);

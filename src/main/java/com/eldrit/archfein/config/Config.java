@@ -95,6 +95,8 @@ public final class Config {
     public long rareThreshold = 30_000_000L;
     /** Drops worth less than this (when their price is known) aren't tracked at all. 0 tracks everything. */
     public long minPrice = 0L;
+    /** Drops worth less than this are still tracked, but get no coin flip (0 = every drop flips). */
+    public long flipMinPrice = 0L;
     public PriceMode priceMode = PriceMode.SELL;
     public boolean popups = true;
     public boolean sounds = true;
@@ -182,6 +184,7 @@ public final class Config {
         medal.delayMs = Math.clamp(medal.delayMs, 0, 10_000);
         if (rareThreshold < 0) rareThreshold = 30_000_000L;
         if (minPrice < 0) minPrice = 0L;
+        if (flipMinPrice < 0) flipMinPrice = 0L;
         hud.scale = Math.clamp(hud.scale, 0.5, 2.5);
         hud.recentLines = Math.clamp(hud.recentLines, 0, 6);
         return this;

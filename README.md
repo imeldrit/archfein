@@ -74,6 +74,7 @@ One jar runs on **Minecraft 26.2 and 26.3** (Fabric Loader 0.20.1+, Fabric API, 
 | `/af apikey <key>` · `/af apikey clear` | Optional SkyCofl API key (prices work without one) |
 | `/af test <chat line>` | Check whether a chat line would be counted (nothing is recorded) |
 | `/af minprice <coins>` · `/af minprice off` | Don't track drops worth less than this |
+| `/af flipmin <coins>` · `/af flipmin off` | Track cheaper drops without a coin flip |
 | `/af coinflip [doubled\|deleted]` | Preview the coin flip |
 | `/af sounds` · `/af sounds test <slot>` | Your own sound files: open the folder, try one |
 | `/af online [on\|off]` | Leaderboard sharing status, turn it on or off |

@@ -220,6 +220,18 @@ final class Commands {
                             return say(c, value == 0 ? "Every drop is tracked again."
                                     : "Drops worth under §f" + Fmt.coins(value) + "§7 coins won't be tracked.");
                         })))
+                .then(literal("flipmin")
+                        .executes(c -> say(c, "Coin flip minimum: §f" + (Config.get().flipMinPrice <= 0 ? "off (every drop flips)"
+                                : Fmt.coins(Config.get().flipMinPrice) + " coins")))
+                        .then(argument("coins", StringArgumentType.greedyString()).executes(c -> {
+                            String text = StringArgumentType.getString(c, "coins").strip();
+                            long value = text.equalsIgnoreCase("off") ? 0 : Fmt.parseCoins(text);
+                            if (value < 0) return say(c, "§c\"" + text + "\" isn't a coin amount. Try 500k, 2.5m or off.");
+                            Config.get().flipMinPrice = value;
+                            Config.save();
+                            return say(c, value == 0 ? "Every drop gets a coin flip again."
+                                    : "Drops worth under §f" + Fmt.coins(value) + "§7 coins are tracked without a coin flip.");
+                        })))
                 .then(literal("apikey")
                         .executes(c -> say(c, "SkyCofl API key: " + (Config.get().skycoflApiKey.isBlank()
                                 ? "§fnot set §8(optional; prices work without one)" : "§aset")))

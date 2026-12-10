@@ -67,10 +67,17 @@ public final class CoinFlip {
     private static final int WIN = 0xFF6BFF8A;
     private static final int LOSE = 0xFFFF4D5E;
 
-    /** One roll waiting to be revealed. {@code held} is the chat message to release on landing, if any. */
+    /**
+     * One roll waiting to be revealed. {@code held} is the chat message to release on landing, if any; {@code seed}
+     * is when it was queued (System.nanoTime), which also seeds its randomness.
+     */
     private record Flip(DropType type, String item, int amount, boolean dye, Component held,
-                        CompletableFuture<PriceService.Quote> price, CompletableFuture<Void> landed, long seed) {
+                        CompletableFuture<PriceService.Quote> price, CompletableFuture<Boolean> landed, long seed,
+                        boolean preview) {
     }
+
+    /** How long a coin waits for its price before it starts (so drops under your minimum get no coin). */
+    private static final long PRICE_WAIT_NANOS = 1_500_000_000L;
 
     private static final Deque<Flip> QUEUE = new ArrayDeque<>();
     private static Flip current;
@@ -94,10 +101,10 @@ public final class CoinFlip {
      * Queues a reveal. The returned future completes on the game thread when the coin lands, after
      * {@code held} (if not null) has been put back into chat.
      */
-    public static CompletableFuture<Void> start(HelmetDrop drop, Component held,
+    public static CompletableFuture<Boolean> start(HelmetDrop drop, Component held,
                                                 CompletableFuture<PriceService.Quote> price) {
         Flip flip = new Flip(drop.type(), drop.item(), drop.amount(), drop.dye(), held, price, new CompletableFuture<>(),
-                System.nanoTime());
+                System.nanoTime(), false);
         QUEUE.add(flip);
         return flip.landed;
     }
@@ -105,7 +112,8 @@ public final class CoinFlip {
     /** A flip that records nothing, for /archfein coinflip and the settings page. */
     public static void preview(DropType type, String item) {
         DropType result = type != null ? type : (new Random().nextBoolean() ? DropType.DOUBLED : DropType.DELETED);
-        start(new HelmetDrop(result, item, 1, false, null, null), null, PriceService.quote(item));
+        QUEUE.add(new Flip(result, item, 1, false, null, PriceService.quote(item), new CompletableFuture<>(),
+                System.nanoTime(), true));
     }
 
     /** Loads the textures and the animation ahead of time, so the first flip starts without a hitch. */
@@ -114,6 +122,11 @@ public final class CoinFlip {
             mc.getTextureManager().getTexture(id);
         }
         PlayerScene.animation();
+    }
+
+    /** True while a coin is on screen (not just waiting for its price). */
+    public static boolean showing() {
+        return current != null;
     }
 
     /** True while a flip is showing or waiting: popups hold back until it's over. */
@@ -158,7 +171,7 @@ public final class CoinFlip {
     public static void update() {
         long now = System.nanoTime();
         if (current == null) {
-            current = QUEUE.poll();
+            current = next(now);
             if (current == null) return;
             elapsed = 0;
             lastNanos = now;
@@ -193,6 +206,28 @@ public final class CoinFlip {
         }
     }
 
+    /**
+     * The next coin to toss, once its price is in (or it has waited long enough). A drop the price shows is under
+     * your minimum gets no coin: its chat line comes straight back and the tracker skips it as usual.
+     */
+    private static Flip next(long now) {
+        while (true) {
+            Flip flip = QUEUE.peek();
+            if (flip == null) return null;
+            PriceService.Quote quote = flip.price.getNow(null);
+            long minimum = Math.max(Config.get().minPrice, Config.get().flipMinPrice);
+            if (quote == null && !flip.preview && minimum > 0 && now - flip.seed < PRICE_WAIT_NANOS) return null;
+            QUEUE.poll();
+            if (flip.preview || !belowMinimum(flip, quote, minimum)) return flip;
+            release(flip, false);
+        }
+    }
+
+    /** Under the tracking minimum (not tracked) or the coin flip minimum (tracked, no coin). */
+    private static boolean belowMinimum(Flip flip, PriceService.Quote quote, long minimum) {
+        return minimum > 0 && quote != null && quote.found() && quote.price() * Math.max(1, flip.amount) < minimum;
+    }
+
     /** Later flips in a queue play faster so a burst of drops doesn't take forever. */
     private static float speed() {
         return 1f + 0.55f * Math.min(QUEUE.size(), 3);
@@ -200,7 +235,7 @@ public final class CoinFlip {
 
     private static void land() {
         landed = true;
-        release(current);
+        release(current, true);
         boolean doubled = current.type == DropType.DOUBLED;
         PriceService.Quote quote = current.price.getNow(null);
         boolean rare = com.eldrit.archfein.achievements.Achievements.isNamedRare(current.item)
@@ -215,17 +250,18 @@ public final class CoinFlip {
         }
     }
 
-    private static void release(Flip flip) {
+    /** Puts the held chat line back; {@code played} says whether a coin (and its sound) was shown. */
+    private static void release(Flip flip, boolean played) {
         if (flip.held != null) Minecraft.getInstance().gui.hud.getChat().addServerSystemMessage(flip.held);
-        flip.landed.complete(null);
+        flip.landed.complete(played);
     }
 
     /** Lands every waiting coin at once (when leaving a server): chat lines come back, drops get recorded. */
     public static void flush() {
-        if (current != null && !landed) release(current);
+        if (current != null && !landed) release(current, false);
         current = null;
         Flip flip;
-        while ((flip = QUEUE.poll()) != null) release(flip);
+        while ((flip = QUEUE.poll()) != null) release(flip, false);
     }
 
     private static void sound(SoundEvent sound, float pitch, float volume) {

@@ -90,6 +90,39 @@ public final class Tour {
                     STEPS.add(() -> shot(mc));
                 }
             }
+            // The minimums: a cheap roll gets no coin, an expensive one does; under the coin minimum it's still tracked.
+            STEPS.add(() -> {
+                com.eldrit.archfein.hud.CoinFlip.frozenAt = null;
+                com.eldrit.archfein.hud.CoinFlip.flush();
+                com.eldrit.archfein.config.Config.get().minPrice = 10_000_000;
+                com.eldrit.archfein.config.Config.get().flipMinPrice = 0;
+                com.eldrit.archfein.Tracker.onGameMessage(net.minecraft.network.chat.Component.literal(
+                        "WOMP WOMP! Your High Class Archfiend Helmet just DELETED a Enchanted Rotten Flesh!"), false);
+            });
+            STEPS.add(() -> { });
+            STEPS.add(() -> com.eldrit.archfein.Archfein.LOG.info("TOUR MINPRICE A cheap under tracking minimum: coin showing={} (want false)",
+                    com.eldrit.archfein.hud.CoinFlip.showing()));
+            STEPS.add(() -> com.eldrit.archfein.Tracker.onGameMessage(net.minecraft.network.chat.Component.literal(
+                    "JACKPOT! Your High Class Archfiend Helmet just DOUBLED a Warden Heart!"), false));
+            STEPS.add(() -> com.eldrit.archfein.Archfein.LOG.info("TOUR MINPRICE B expensive: coin showing={} (want true)",
+                    com.eldrit.archfein.hud.CoinFlip.showing()));
+            for (int i = 0; i < 5; i++) STEPS.add(() -> { });
+            STEPS.add(() -> {
+                com.eldrit.archfein.hud.CoinFlip.flush();
+                com.eldrit.archfein.config.Config.get().minPrice = 0;
+                com.eldrit.archfein.config.Config.get().flipMinPrice = 10_000_000;
+                ROLLS[0] = com.eldrit.archfein.Tracker.data().total.doubled() + com.eldrit.archfein.Tracker.data().total.deleted();
+                com.eldrit.archfein.Tracker.onGameMessage(net.minecraft.network.chat.Component.literal(
+                        "WOMP WOMP! Your High Class Archfiend Helmet just DELETED a Enchanted Rotten Flesh!"), false);
+            });
+            STEPS.add(() -> com.eldrit.archfein.Archfein.LOG.info("TOUR MINPRICE C cheap under coin minimum: coin showing={} (want false)",
+                    com.eldrit.archfein.hud.CoinFlip.showing()));
+            STEPS.add(() -> { });
+            STEPS.add(() -> {
+                long rolls = com.eldrit.archfein.Tracker.data().total.doubled() + com.eldrit.archfein.Tracker.data().total.deleted();
+                com.eldrit.archfein.Archfein.LOG.info("TOUR MINPRICE C tracked: {} more roll(s) (want 1)", rolls - ROLLS[0]);
+                com.eldrit.archfein.config.Config.get().flipMinPrice = 0;
+            });
             STEPS.add(mc::stop);
         }
         if (waitForWorld) {
@@ -120,6 +153,7 @@ public final class Tour {
     }
 
     private static final ArchScreen[] NAME_SCREEN = new ArchScreen[1];
+    private static final long[] ROLLS = new long[1];
 
     private static void shot(Minecraft mc) {
         Screenshot.grab(mc, false);

@@ -124,8 +124,9 @@ public final class Tracker {
         for (int i = 0; i < drops.size(); i++) {
             HelmetDrop drop = drops.get(i);
             CompletableFuture<PriceService.Quote> price = PriceService.quote(drop.item());
-            // No coin for a drop we already know is under your minimum: it isn't going to be tracked.
-            boolean flipThis = flip && !belowMinimum(drop, price.getNow(null));
+            // No coin for a drop we already know is under a minimum (the coin also checks once the price is in).
+            PriceService.Quote known = price.getNow(null);
+            boolean flipThis = flip && !belowMinimum(drop, known) && !belowFlipMinimum(drop, known);
             // One message can finish more than one roll; it comes back with the last coin.
             boolean last = i == drops.size() - 1;
             Component held = flipThis && last ? message : null;
@@ -146,6 +147,12 @@ public final class Tracker {
         return minimum > 0 && quote != null && quote.found() && quote.price() * Math.max(1, drop.amount()) < minimum;
     }
 
+    /** True when the drop's price is known and it's worth less than the coin flip minimum (still tracked). */
+    static boolean belowFlipMinimum(HelmetDrop drop, PriceService.Quote quote) {
+        long minimum = Config.get().flipMinPrice;
+        return minimum > 0 && quote != null && quote.found() && quote.price() * Math.max(1, drop.amount()) < minimum;
+    }
+
     /**
      * Prices a drop off-thread and, with {@code flip}, tosses the coin for it; the drop is recorded on the game
      * thread once both the price is in and the coin has landed.
@@ -156,16 +163,18 @@ public final class Tracker {
         pricing++;
         CompletableFuture<PriceService.Quote> price = quote
                 .completeOnTimeout(new PriceService.Quote(null, 0, false), PRICE_WAIT_SECONDS, TimeUnit.SECONDS);
-        CompletableFuture<Void> landed = flip ? CoinFlip.start(drop, held, price) : CompletableFuture.completedFuture(null);
-        price.thenCombine(landed, (q, ignored) -> q)
-                .thenAccept(q -> Minecraft.getInstance().execute(() -> {
+        CompletableFuture<Boolean> landed = flip ? CoinFlip.start(drop, held, price) : CompletableFuture.completedFuture(false);
+        price.thenCombine(landed, java.util.Map::entry)
+                .thenAccept(result -> Minecraft.getInstance().execute(() -> {
+                    PriceService.Quote q = result.getKey();
+                    boolean played = result.getValue();
                     pricing = Math.max(0, pricing - 1);
                     if (belowMinimum(drop, q)) {
                         skipped(drop, q);
                         return;
                     }
                     String tag = q.tag() != null ? q.tag() : PriceService.tagFor(drop.item());
-                    record(DropRecord.of(drop, at, tag, q.price(), q.found()), flip);
+                    record(DropRecord.of(drop, at, tag, q.price(), q.found()), played);
                 }));
     }
 
