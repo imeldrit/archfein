@@ -112,17 +112,46 @@ public final class Tour {
                 com.eldrit.archfein.config.Config.get().minPrice = 0;
                 com.eldrit.archfein.config.Config.get().flipMinPrice = 10_000_000;
                 ROLLS[0] = com.eldrit.archfein.Tracker.data().total.doubled() + com.eldrit.archfein.Tracker.data().total.deleted();
+                com.eldrit.archfein.price.PriceService.clearPrices();      // as in a real game: the price has to be fetched
+                SEEN[0] = false;
+                WATCH[0] = true;
                 com.eldrit.archfein.Tracker.onGameMessage(net.minecraft.network.chat.Component.literal(
                         "WOMP WOMP! Your High Class Archfiend Helmet just DELETED a Enchanted Rotten Flesh!"), false);
             });
-            STEPS.add(() -> com.eldrit.archfein.Archfein.LOG.info("TOUR MINPRICE C cheap under coin minimum: coin showing={} (want false)",
-                    com.eldrit.archfein.hud.CoinFlip.showing()));
-            STEPS.add(() -> { });
+            for (int i = 0; i < 9; i++) STEPS.add(() -> { });
             STEPS.add(() -> {
                 long rolls = com.eldrit.archfein.Tracker.data().total.doubled() + com.eldrit.archfein.Tracker.data().total.deleted();
+                com.eldrit.archfein.Archfein.LOG.info("TOUR MINPRICE C cheap under coin minimum: coin ever showing={} (want false)", SEEN[0]);
                 com.eldrit.archfein.Archfein.LOG.info("TOUR MINPRICE C tracked: {} more roll(s) (want 1)", rolls - ROLLS[0]);
+                ROLLS[0] = rolls;
+                SEEN[0] = false;
+                com.eldrit.archfein.Tracker.onGameMessage(net.minecraft.network.chat.Component.literal(
+                        "WOMP WOMP! Your High Class Archfiend Helmet just DELETED a Mystery Pebble Of Nothing!"), false);
+            });
+            for (int i = 0; i < 9; i++) STEPS.add(() -> { });
+            STEPS.add(() -> {
+                long rolls = com.eldrit.archfein.Tracker.data().total.doubled() + com.eldrit.archfein.Tracker.data().total.deleted();
+                com.eldrit.archfein.Archfein.LOG.info("TOUR MINPRICE D unpriced item: coin ever showing={} (want false), {} more roll(s) (want 1)",
+                        SEEN[0], rolls - ROLLS[0]);
+                WATCH[0] = false;
                 com.eldrit.archfein.config.Config.get().flipMinPrice = 0;
             });
+            // A VIP name in chat: styled when the line arrives, animated while chat is drawn.
+            STEPS.add(() -> {
+                com.eldrit.archfein.online.Online.putChatVip("Notch", new com.eldrit.archfein.online.VipNames.Style("ARCH",
+                        new int[]{0xFFF1A8, 0xFFB800, 0xFF8A00}, "shine", new int[]{0xFF2A00, 0xFF8A00, 0xFFE45C}, "wave", 1.5, true));
+                mc.gui.hud.getChat().clearMessages(false);
+                net.minecraft.network.chat.Component line = net.minecraft.network.chat.Component.empty()
+                        .append(net.minecraft.network.chat.Component.literal("[397] ").withStyle(net.minecraft.ChatFormatting.BLUE))
+                        .append(net.minecraft.network.chat.Component.literal("[MVP++] Notch").withStyle(net.minecraft.ChatFormatting.GOLD))
+                        .append(net.minecraft.network.chat.Component.literal(": the coin flip is so clean now").withStyle(net.minecraft.ChatFormatting.WHITE));
+                mc.gui.hud.getChat().addServerSystemMessage(com.eldrit.archfein.online.ChatNames.modify(line, false));
+                mc.gui.hud.getChat().addServerSystemMessage(com.eldrit.archfein.online.ChatNames.modify(
+                        net.minecraft.network.chat.Component.literal("Party > [MVP+] Steve: gg notch, see you tomorrow")
+                                .withStyle(net.minecraft.ChatFormatting.BLUE), false));
+            });
+            STEPS.add(() -> shot(mc));
+            STEPS.add(() -> shot(mc));
             STEPS.add(mc::stop);
         }
         if (waitForWorld) {
@@ -130,6 +159,7 @@ public final class Tour {
             if (++worldTicks < 120) return;
             waitForWorld = false;
         }
+        if (WATCH[0]) SEEN[0] |= com.eldrit.archfein.hud.CoinFlip.showing();
         if (--wait > 0) return;
         step++;
         if (step >= STEPS.size()) return;
@@ -154,6 +184,9 @@ public final class Tour {
 
     private static final ArchScreen[] NAME_SCREEN = new ArchScreen[1];
     private static final long[] ROLLS = new long[1];
+    /** While WATCH is on, SEEN records whether a coin was ever on screen. */
+    private static final boolean[] WATCH = new boolean[1];
+    private static final boolean[] SEEN = new boolean[1];
 
     private static void shot(Minecraft mc) {
         Screenshot.grab(mc, false);

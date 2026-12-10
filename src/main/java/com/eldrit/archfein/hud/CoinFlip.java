@@ -76,8 +76,11 @@ public final class CoinFlip {
                         boolean preview) {
     }
 
-    /** How long a coin waits for its price before it starts (so drops under your minimum get no coin). */
-    private static final long PRICE_WAIT_NANOS = 1_500_000_000L;
+    /**
+     * With a minimum set, a coin waits for its price before it starts, so drops under it get no coin. The price
+     * itself gives up after 8 seconds (Tracker); this is only a safety net.
+     */
+    private static final long PRICE_WAIT_NANOS = 10_000_000_000L;
 
     private static final Deque<Flip> QUEUE = new ArrayDeque<>();
     private static Flip current;
@@ -223,9 +226,16 @@ public final class CoinFlip {
         }
     }
 
-    /** Under the tracking minimum (not tracked) or the coin flip minimum (tracked, no coin). */
-    private static boolean belowMinimum(Flip flip, PriceService.Quote quote, long minimum) {
-        return minimum > 0 && quote != null && quote.found() && quote.price() * Math.max(1, flip.amount) < minimum;
+    /**
+     * Under the tracking minimum (not tracked) or the coin flip minimum (tracked, no coin). With a minimum set, a
+     * drop whose price couldn't be found gets no coin either, unless it's one of the named rare drops.
+     */
+    static boolean belowMinimum(Flip flip, PriceService.Quote quote, long minimum) {
+        if (minimum <= 0) return false;
+        if (quote == null || !quote.found()) {
+            return !com.eldrit.archfein.achievements.Achievements.isNamedRare(flip.item);
+        }
+        return quote.price() * Math.max(1, flip.amount) < minimum;
     }
 
     /** Later flips in a queue play faster so a burst of drops doesn't take forever. */

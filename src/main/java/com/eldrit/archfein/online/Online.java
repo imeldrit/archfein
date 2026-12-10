@@ -49,6 +49,10 @@ public final class Online {
 
     private static long statsDueAt;
     private static int ticks;
+    /** Every VIP's style by lower-case name (for names in chat, wherever the player is). */
+    private static final Map<String, Tag> CHAT_VIPS = new ConcurrentHashMap<>();
+    private static long vipsFetchedAt;
+    private static final long VIPS_EVERY_MS = 5 * 60_000;
     /** The style last sent, and a changed one waiting to be sent once you stop editing. */
     private static volatile String sentStyle;
     private static String pendingStyle;
@@ -239,6 +243,11 @@ public final class Online {
     /** Every client tick: send stats when due, and fetch lines for players nearby every two seconds. */
     public static void tick(Minecraft mc) {
         sendChangedStyle();
+        long clock = System.currentTimeMillis();
+        if (ServerApi.configured() && clock - vipsFetchedAt > VIPS_EVERY_MS) {
+            vipsFetchedAt = clock;
+            fetchChatVips();
+        }
         if (statsDueAt != 0 && System.currentTimeMillis() >= statsDueAt) {
             statsDueAt = 0;
             pushStats();
@@ -325,12 +334,53 @@ public final class Online {
         }
     }
 
-    /** A VIP whose name appears in {@code text} (for Hypixel's tab list, whose entries aren't the real players). */
-    public static Tag vipNamed(String text) {
+    private static void fetchChatVips() {
+        ServerApi.get("/v1/vips/styles", null).thenAccept(json -> {
+            Map<String, Tag> fresh = new java.util.HashMap<>();
+            for (JsonElement e : json.getAsJsonArray()) {
+                JsonObject o = e.getAsJsonObject();
+                String name = o.get("name").getAsString();
+                fresh.put(name.toLowerCase(java.util.Locale.ROOT), new Tag(name, "none", 0, 0, true,
+                        VipNames.Style.from(o.getAsJsonObject("style"))));
+            }
+            CHAT_VIPS.keySet().retainAll(fresh.keySet());
+            CHAT_VIPS.putAll(fresh);
+        }).exceptionally(e -> null);
+    }
+
+    /** The style to show {@code name} with, or null: yours from your settings, others' from the server. */
+    public static VipNames.Style styleFor(String name) {
+        if (name == null) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (vip && mc != null && mc.getUser() != null && name.equalsIgnoreCase(mc.getUser().getName())) {
+            return VipNames.Style.fromConfig(Config.get().online);
+        }
+        Tag tag = CHAT_VIPS.get(name.toLowerCase(java.util.Locale.ROOT));
+        if (tag != null) return tag.style();
         for (Tag t : TAGS.values()) {
-            if (t.vip() && t.style() != null && t.name() != null && Nametags.findWord(text, t.name()) >= 0) return t;
+            if (t.vip() && t.style() != null && name.equalsIgnoreCase(t.name())) return t.style();
         }
         return null;
+    }
+
+    /** Tests and the dev tour only: a VIP the server would have listed. */
+    public static void putChatVip(String name, VipNames.Style style) {
+        CHAT_VIPS.put(name.toLowerCase(java.util.Locale.ROOT), new Tag(name, "none", 0, 0, true, style));
+    }
+
+    /**
+     * Every name that gets a style: the VIPs the server listed, VIPs nearby, and you if you're one (others only
+     * with "show other players' lines" on).
+     */
+    public static List<String> allVipNames() {
+        List<String> names = new ArrayList<>();
+        if (Config.get().online.showOthers) {
+            for (Tag t : CHAT_VIPS.values()) names.add(t.name());
+            for (Tag t : TAGS.values()) if (t.vip() && t.style() != null && t.name() != null) names.add(t.name());
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (vip && mc != null && mc.getUser() != null) names.add(mc.getUser().getName());
+        return names;
     }
 
     /** Eldritt only (the server checks): give or take VIP. */

@@ -8,17 +8,29 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
- * A mod user's name: a VIP's styled name in place of the plain one (everything around it, like Hypixel's level and
- * icons, stays), and the leaderboard line, which {@code AvatarRendererMixin} draws on its own line above.
+ * VIP names wherever a name is shown: every whole-word occurrence of a VIP's name becomes their styled name (the
+ * first one, where it fits, with their rank); everything around it, like Hypixel's level, rank and icons, stays.
+ * Also the leaderboard line, which {@code AvatarRendererMixin} draws on its own line above a player's name.
  */
 public final class Nametags {
     private Nametags() {
+    }
+
+    /** Which occurrences get the rank in front: by their order (0 = first) and where they start in the text. */
+    @FunctionalInterface
+    public interface RankAt {
+        boolean test(int ordinal, int start);
+
+        RankAt FIRST = (ordinal, start) -> ordinal == 0;
+        RankAt NEVER = (ordinal, start) -> false;
     }
 
     /** Called after Minecraft has filled in a player's render state for this frame. */
@@ -29,9 +41,9 @@ public final class Nametags {
         boolean me = isMe(uuid);
         Online.Tag tag = Online.tag(uuid);
 
-        VipNames.Style style = me && Online.vip() ? VipNames.Style.fromConfig(Config.get().online)
+        VipNames.Style own = me && Online.vip() ? VipNames.Style.fromConfig(Config.get().online)
                 : tag != null && tag.vip() ? tag.style() : null;
-        if (style != null) state.nameTag = withStyledName(state.nameTag, profileName, style);
+        state.nameTag = styleNames(state.nameTag, own, profileName, RankAt.FIRST);
 
         // Your own line follows your choice at once; others' come from the server.
         String board = me ? Config.get().online.nametagBoard : tag == null ? "none" : tag.board();
@@ -40,25 +52,35 @@ public final class Nametags {
         }
     }
 
-    /** The tab-list name: a VIP's styled name in place of the plain one, otherwise unchanged. */
+    /** A tab-list name, with every VIP name in it styled (Hypixel's entries are made-up, so this goes by name). */
     public static Component tabName(UUID uuid, String profileName, Component original) {
         if (original == null) return null;
-        VipNames.Style style = null;
-        String name = profileName;
+        VipNames.Style own = null;
         if (isMe(uuid) && Online.vip()) {
-            style = VipNames.Style.fromConfig(Config.get().online);
+            own = VipNames.Style.fromConfig(Config.get().online);
         } else {
             Online.Tag tag = Online.tag(uuid);
-            if (tag != null && tag.vip()) style = tag.style();
+            if (tag != null && tag.vip()) own = tag.style();
         }
-        if (style == null) {
-            // Hypixel's tab list uses made-up entries whose text holds the real name: find a VIP's name in it.
-            Online.Tag tag = Online.vipNamed(original.getString());
-            if (tag == null) return original;
-            style = tag.style();
-            name = tag.name();
-        }
-        return style == null ? original : withStyledName(original, name, style);
+        return styleNames(original, own, profileName, RankAt.FIRST);
+    }
+
+    /** A scoreboard sidebar line (party lists, for one): VIP names styled, without ranks (lines are short). */
+    public static Component sidebarLine(Component original) {
+        return original == null ? null : styleNames(original, null, null, RankAt.NEVER);
+    }
+
+    /**
+     * Every VIP name in {@code original} styled. {@code ownName}, if not null, is the player this text belongs to,
+     * styled with {@code own} when given (their style may be known by id before the name list has them).
+     */
+    static Component styleNames(Component original, VipNames.Style own, String ownName, RankAt rankAt) {
+        List<String> names = new ArrayList<>(Online.allVipNames());
+        if (own != null && ownName != null) names.add(ownName);
+        if (names.isEmpty()) return original;
+        Function<String, VipNames.Style> lookup = name -> own != null && name.equalsIgnoreCase(ownName) ? own
+                : Online.styleFor(name);
+        return styleAll(original, names, lookup, rankAt);
     }
 
     private static boolean isMe(UUID uuid) {
@@ -66,11 +88,18 @@ public final class Nametags {
         return player != null && player.getUUID().equals(uuid);
     }
 
+    /** One name found in the text. */
+    private record Match(int start, int end, String name, VipNames.Style style) {
+    }
+
     /**
-     * {@code original} with the first whole-word {@code name} in it replaced by the styled name (rank and animated
-     * colours); everything else keeps its own text and colours. If the name isn't in it, the styled name alone.
+     * {@code original} with each whole-word occurrence of one of {@code names} replaced by that VIP's styled name.
+     * The styled letters keep the click and hover of the plain name (Hypixel's profile link) and carry the name as
+     * their insertion: that marks them, so a name already styled is never styled again (or given a second rank),
+     * and {@link ChatNames} knows which letters to animate. Returns {@code original} itself when nothing matched.
      */
-    static Component withStyledName(Component original, String name, VipNames.Style style) {
+    public static Component styleAll(Component original, List<String> names, Function<String, VipNames.Style> lookup,
+                                     RankAt rankAt) {
         List<Style> styles = new ArrayList<>();
         List<String> texts = new ArrayList<>();
         original.visit((s, text) -> {
@@ -79,31 +108,70 @@ public final class Nametags {
             return Optional.empty();
         }, Style.EMPTY);
         String full = String.join("", texts);
-        int at = findWord(full, name);
-        Component styled = VipNames.styled(name, style, System.currentTimeMillis());
-        if (at < 0) return styled;
+        String lower = full.toLowerCase(Locale.ROOT);
 
-        int end = at + name.length();
+        List<Match> matches = new ArrayList<>();
+        List<String> seen = new ArrayList<>();
+        for (String name : names) {
+            if (name == null || name.isEmpty() || seen.contains(name.toLowerCase(Locale.ROOT))) continue;
+            seen.add(name.toLowerCase(Locale.ROOT));
+            String needle = name.toLowerCase(Locale.ROOT);
+            VipNames.Style style = null;
+            for (int at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + 1)) {
+                if (!isWord(lower, at, needle.length())) continue;
+                if (name.equalsIgnoreCase(styleAt(styles, texts, at).getInsertion())) continue;   // already styled
+                if (style == null) style = lookup.apply(name);
+                if (style == null) break;
+                matches.add(new Match(at, at + needle.length(), name, style));
+            }
+        }
+        if (matches.isEmpty()) return original;
+        matches.sort(Comparator.comparingInt(Match::start));
+        List<Match> kept = new ArrayList<>();
+        for (Match m : matches) if (kept.isEmpty() || m.start() >= kept.getLast().end()) kept.add(m);
+
+        long now = System.currentTimeMillis();
         MutableComponent out = Component.empty();
         int pos = 0;
-        boolean placed = false;
+        int next = 0;
         for (int i = 0; i < texts.size(); i++) {
             String text = texts.get(i);
+            Style style = styles.get(i);
             int from = pos;
             int to = pos + text.length();
-            if (to <= at || from >= end) {
-                out.append(Component.literal(text).withStyle(styles.get(i)));
-            } else {
-                if (from < at) out.append(Component.literal(text.substring(0, at - from)).withStyle(styles.get(i)));
-                if (!placed) {
-                    out.append(styled);
-                    placed = true;
+            int cursor = from;
+            while (cursor < to) {
+                Match m = next < kept.size() ? kept.get(next) : null;
+                if (m == null || m.start() >= to) {
+                    out.append(Component.literal(text.substring(cursor - from)).withStyle(style));
+                    break;
                 }
-                if (to > end) out.append(Component.literal(text.substring(end - from)).withStyle(styles.get(i)));
+                if (cursor < m.start()) {
+                    out.append(Component.literal(text.substring(cursor - from, m.start() - from)).withStyle(style));
+                    cursor = m.start();
+                    continue;
+                }
+                if (cursor == m.start()) {
+                    boolean rank = rankAt.test(next, m.start());
+                    out.append(VipNames.styled(full.substring(m.start(), m.end()), m.style(), now, rank).withStyle(s -> s
+                            .withClickEvent(style.getClickEvent()).withHoverEvent(style.getHoverEvent())
+                            .withInsertion(m.name())));
+                }
+                cursor = Math.min(m.end(), to);
+                if (cursor >= m.end()) next++;
             }
             pos = to;
         }
         return out;
+    }
+
+    private static Style styleAt(List<Style> styles, List<String> texts, int at) {
+        int pos = 0;
+        for (int i = 0; i < texts.size(); i++) {
+            pos += texts.get(i).length();
+            if (at < pos) return styles.get(i);
+        }
+        return Style.EMPTY;
     }
 
     /** Where {@code name} appears in {@code text} as a whole word (any case), or -1. */
@@ -112,12 +180,15 @@ public final class Nametags {
         String lower = text.toLowerCase(Locale.ROOT);
         String needle = name.toLowerCase(Locale.ROOT);
         for (int at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + 1)) {
-            boolean startOk = at == 0 || !isNameChar(lower.charAt(at - 1));
-            int end = at + needle.length();
-            boolean endOk = end == lower.length() || !isNameChar(lower.charAt(end));
-            if (startOk && endOk) return at;
+            if (isWord(lower, at, needle.length())) return at;
         }
         return -1;
+    }
+
+    private static boolean isWord(String text, int at, int length) {
+        boolean startOk = at == 0 || !isNameChar(text.charAt(at - 1));
+        int end = at + length;
+        return startOk && (end == text.length() || !isNameChar(text.charAt(end)));
     }
 
     private static boolean isNameChar(char c) {

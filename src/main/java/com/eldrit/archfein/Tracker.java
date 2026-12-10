@@ -163,6 +163,9 @@ public final class Tracker {
         pricing++;
         CompletableFuture<PriceService.Quote> price = quote
                 .completeOnTimeout(new PriceService.Quote(null, 0, false), PRICE_WAIT_SECONDS, TimeUnit.SECONDS);
+        price.thenAccept(q -> {
+            if (q != null && q.tag() != null) SEEN_TAGS.add(q.tag());
+        });
         CompletableFuture<Boolean> landed = flip ? CoinFlip.start(drop, held, price) : CompletableFuture.completedFuture(false);
         price.thenCombine(landed, java.util.Map::entry)
                 .thenAccept(result -> Minecraft.getInstance().execute(() -> {
@@ -276,7 +279,30 @@ public final class Tracker {
     }
 
     /** Saves a few seconds after changes, not on every drop. */
+    private static long warmedAt;
+    /** Every item tag dropped this session, recorded or not (drops under the minimum aren't recorded). */
+    private static final java.util.Set<String> SEEN_TAGS = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final long WARM_EVERY_MS = 5 * 60_000;
+
+    /** With a minimum set, keeps the prices of items you've dropped before fresh, so coins needn't wait for them. */
+    private static void warmPrices() {
+        Config c = Config.get();
+        long now = System.currentTimeMillis();
+        if (c.minPrice <= 0 && c.flipMinPrice <= 0) return;
+        if (owner == null || now - warmedAt < WARM_EVERY_MS) return;
+        warmedAt = now;
+        java.util.Set<String> tags = new java.util.LinkedHashSet<>(SEEN_TAGS);
+        List<DropRecord> recent = data.total.recent;
+        for (int i = recent.size() - 1; i >= 0 && tags.size() < 60; i--) {
+            DropRecord r = recent.get(i);
+            String tag = r.tag != null ? r.tag : PriceService.tagFor(r.item);
+            if (tag != null) tags.add(tag);
+        }
+        PriceService.warm(tags);
+    }
+
     public static void tick() {
+        warmPrices();
         FindParser.Find late = FINDS.flush();
         if (late != null) found(late);
         if (dirty && owner != null && System.currentTimeMillis() - lastSave > SAVE_EVERY_MS) saveSoon();

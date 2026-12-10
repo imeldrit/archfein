@@ -91,9 +91,14 @@ public final class VipNames {
 
     /** "[RANK] Name", each letter coloured by its part's colours and animation at {@code millis}. */
     public static MutableComponent styled(String name, Style s, long millis) {
+        return styled(name, s, millis, true);
+    }
+
+    /** As above; without {@code withRank}, just the coloured name. */
+    public static MutableComponent styled(String name, Style s, long millis, boolean withRank) {
         MutableComponent out = Component.empty();
         double t = millis / 1000.0 * s.speed();
-        if (!s.rank().isBlank()) {
+        if (withRank && !s.rank().isBlank()) {
             String tag = "[" + s.rank() + "]";
             letters(out, tag, s.rankColours(), s.rankAnimation(), t, true, 7);
             out.append(Component.literal(" "));
@@ -106,11 +111,22 @@ public final class VipNames {
                                 boolean bold, int seed) {
         int n = text.length();
         for (int i = 0; i < n; i++) {
-            net.minecraft.network.chat.Style style = net.minecraft.network.chat.Style.EMPTY
-                    .withColor(TextColor.fromRgb(colourAt(animation, colours, i + seed, n, t))).withBold(bold);
-            if (animation.equals("glitch") && (noise(i + seed, (long) (t * 9)) < 0.055)) style = style.withObfuscated(true);
+            net.minecraft.network.chat.Style style = letter(net.minecraft.network.chat.Style.EMPTY, animation, colours, i, n, t,
+                    bold, seed);
             out.append(Component.literal(String.valueOf(text.charAt(i))).withStyle(style));
         }
+    }
+
+    /**
+     * Letter {@code i} of {@code n} at time {@code t}: {@code base} with the animation's colour (and, for glitch, now
+     * and then scrambled). {@code seed} only varies the glitch between the rank and the name.
+     */
+    public static net.minecraft.network.chat.Style letter(net.minecraft.network.chat.Style base, String animation,
+                                                          int[] colours, int i, int n, double t, boolean bold, int seed) {
+        net.minecraft.network.chat.Style style = base.withColor(TextColor.fromRgb(colourAt(animation, colours, i, n, t)))
+                .withBold(bold);
+        if (animation.equals("glitch") && noise(i + seed, (long) (t * 9)) < 0.055) style = style.withObfuscated(true);
+        return style;
     }
 
     /** The colour of letter {@code i} of {@code n} at time {@code t} (seconds, already scaled by speed). */

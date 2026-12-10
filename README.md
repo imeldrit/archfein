@@ -52,7 +52,8 @@ One jar runs on **Minecraft 26.2 and 26.3** (Fabric Loader 0.20.1+, Fabric API, 
   lost the most, and show any leaderboard line above your nametag to everyone using the mod.
 - **Your name** (`/af` → Name): style your rank and your name separately: any colour (picker, hex code or
   Minecraft's colours), gradients of up to 6 colours with 12 presets, and 10 animations (wave, bounce, colour cycle,
-  rainbow, pulse, shine, sparkle, flicker, glitch), previewed live. VIPs show it to everyone with the mod; only Eldritt can give VIP.
+  rainbow, pulse, shine, sparkle, flicker, glitch), previewed live. VIPs show it to everyone with the mod, wherever their name appears: over their head,
+  in chat (animated, sender and mentions alike), the tab list and the scoreboard sidebar. Only Eldritt can give VIP.
 - **Medal.tv auto-clip**: like Skyblock Overhaul, the mod asks Medal to save a clip of the moment, titled with the
   item and its count, e.g. `JACKPOT! Warden Heart #3 (+38.2M)`.
 - **Red-and-black menu** (`/af`): Home, Tracker (sortable per-item table and recent drops), Achievements (with the

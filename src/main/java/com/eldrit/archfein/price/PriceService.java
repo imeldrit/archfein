@@ -162,6 +162,20 @@ public final class PriceService {
         });
     }
 
+    /**
+     * Fetches prices for {@code tags} that aren't fresh in the cache, one after another in the background, so the
+     * next drop of one of them is priced at once.
+     */
+    public static void warm(java.util.Collection<String> tags) {
+        long now = System.currentTimeMillis();
+        CompletableFuture<?> chain = CompletableFuture.completedFuture(null);
+        for (String tag : tags) {
+            Price cached = PRICES.get(tag);
+            if (tag == null || (cached != null && now - cached.fetchedAt < PRICE_MAX_AGE_MS / 2)) continue;
+            chain = chain.thenCompose(x -> quoteTag(tag)).exceptionally(e -> null);
+        }
+    }
+
     public static void clearPrices() {
         PRICES.clear();
     }

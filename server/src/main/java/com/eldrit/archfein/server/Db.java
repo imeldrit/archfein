@@ -315,6 +315,21 @@ final class Db {
         });
     }
 
+    record VipStyleRow(String name, String style) {
+    }
+
+    /** Every VIP who has saved a style. */
+    List<VipStyleRow> vipStyles() throws SQLException {
+        return with(c -> {
+            List<VipStyleRow> rows = new ArrayList<>();
+            try (Statement s = c.createStatement(); ResultSet r = s.executeQuery(
+                    "SELECT name, vip_style FROM players WHERE vip AND vip_style IS NOT NULL ORDER BY lower(name)")) {
+                while (r.next()) rows.add(new VipStyleRow(r.getString(1), r.getString(2)));
+            }
+            return rows;
+        });
+    }
+
     List<String> vipNames() throws SQLException {
         return with(c -> {
             List<String> names = new ArrayList<>();

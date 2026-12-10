@@ -33,6 +33,7 @@ public final class Archfein implements ClientModInitializer {
         com.eldrit.archfein.price.SkyblockItems.load();
 
         ClientReceiveMessageEvents.ALLOW_GAME.register(Tracker::onGameMessage);
+        ClientReceiveMessageEvents.MODIFY_GAME.register(com.eldrit.archfein.online.ChatNames::modify);
         TrackerHud.register();
         Commands.register();
 

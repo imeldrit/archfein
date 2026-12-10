@@ -37,6 +37,7 @@ import java.util.logging.Level;
  * POST /v1/vip/style {...}           my name style                                  (VIP only)
  * POST /v1/admin/vip {name, vip}     grant or take VIP                              (ADMIN_UUID only)
  * GET  /v1/admin/vips                → names of every VIP                           (ADMIN_UUID only)
+ * GET  /v1/vips/styles               → [{name, style}] every VIP with a style (for names in chat)
  * </pre>
  * Stats are what each player's mod reports; they can't be checked against Hypixel.
  */
@@ -87,6 +88,7 @@ final class Api implements HttpHandler {
                 case "POST /v1/vip/style" -> vipStyle(auth(ex), body(ex));
                 case "POST /v1/admin/vip" -> grantVip(auth(ex), body(ex));
                 case "GET /v1/admin/vips" -> vips(auth(ex));
+                case "GET /v1/vips/styles" -> vipStyles();
                 default -> throw new Refused(404, "no such endpoint");
             };
             send(ex, 200, result);
@@ -243,6 +245,18 @@ final class Api implements HttpHandler {
         if (!me.equals(admin)) throw new Refused(403, "admin only");
         JsonArray out = new JsonArray();
         for (String n : db.vipNames()) out.add(n);
+        return out;
+    }
+
+    /** Every VIP's name and style: public anyway (shown over their heads), and few. */
+    private JsonElement vipStyles() throws Exception {
+        JsonArray out = new JsonArray();
+        for (Db.VipStyleRow row : db.vipStyles()) {
+            JsonObject o = new JsonObject();
+            o.addProperty("name", row.name());
+            o.add("style", JsonParser.parseString(row.style()));
+            out.add(o);
+        }
         return out;
     }
 
