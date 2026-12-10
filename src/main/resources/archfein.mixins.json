@@ -4,8 +4,6 @@
   "package": "com.eldrit.archfein.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "AvatarRendererMixin",
-    "AvatarRenderStateMixin",
     "EntityRendererMixin",
     "GuiMessageLineMixin",
     "HudSidebarMixin",

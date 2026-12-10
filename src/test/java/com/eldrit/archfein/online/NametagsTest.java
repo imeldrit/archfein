@@ -69,7 +69,7 @@ class NametagsTest {
                 .append(Component.literal("eldritt").withStyle(link))
                 .append(Component.literal(": hi"));
         Component out = style(message, Nametags.RankAt.FIRST, "eldritt");
-        assertEquals("[MVP++] [ARCH] eldritt: hi", out.getString());
+        assertEquals("[ARCH] eldritt: hi", out.getString());                 // the custom rank replaces Hypixel's
         List<Style> first = new ArrayList<>();
         out.visit((s, text) -> {
             if (text.equals("e")) first.add(s);
@@ -82,6 +82,50 @@ class NametagsTest {
     void aTextWithoutTheNameIsLeftAlone() {
         Component message = Component.literal("eldrittx is here");
         assertSame(message, style(message, Nametags.RankAt.FIRST, "eldritt"));
+    }
+
+    @Test
+    void theCustomRankReplacesHypixelsRank() {
+        Component chat = Component.empty()
+                .append(Component.literal("[400] \u16DD "))
+                .append(Component.literal("[MVP++] eldritt"))
+                .append(Component.literal(": a"));
+        assertEquals("[400] \u16DD [ARCH] eldritt: a", style(chat, Nametags.RankAt.FIRST, "eldritt").getString());
+        // A rank in its own piece, and the level is never taken for a rank.
+        Component split = Component.empty().append(Component.literal("Party > [MVP+] "))
+                .append(Component.literal("eldritt")).append(Component.literal(": hi"));
+        assertEquals("Party > [ARCH] eldritt: hi", style(split, Nametags.RankAt.FIRST, "eldritt").getString());
+        assertEquals("[400] [ARCH] eldritt",
+                style(Component.literal("[400] eldritt"), Nametags.RankAt.FIRST, "eldritt").getString());
+    }
+
+    @Test
+    void hypixelsRankStaysWithoutACustomRankOrOnAMention() {
+        VipNames.Style noRank = new VipNames.Style("", new int[]{0xFFAA00}, "none", new int[]{0xFF0000}, "none", 1, false);
+        Component chat = Component.literal("[MVP++] eldritt: hi");
+        assertEquals("[MVP++] eldritt: hi",
+                Nametags.styleAll(chat, List.of("eldritt"), n -> noRank, Nametags.RankAt.FIRST).getString());
+        assertEquals("gg [MVP++] eldritt",
+                style(Component.literal("gg [MVP++] eldritt"), Nametags.RankAt.NEVER, "eldritt").getString());
+    }
+
+    @Test
+    void hypixelsTeamPrefixWithColourCodesBeforeTheName() {
+        // What Hypixel sends over heads: an old-style prefix ending in a colour code, then the name, then a suffix.
+        Component tag = Component.empty().withStyle(Style.EMPTY.withInsertion("eldritt"))
+                .append(Component.literal("\u00a78[\u00a79400\u00a78] \u00a76"))
+                .append(Component.literal("eldritt"))
+                .append(Component.literal(" \u00a72\u2672"));
+        Component out = style(tag, Nametags.RankAt.FIRST, "eldritt");
+        assertEquals("\u00a78[\u00a79400\u00a78] \u00a76[ARCH] eldritt \u00a72\u2672", out.getString());
+        // A coloured Hypixel rank in the prefix is replaced too; the level stays.
+        Component tab = Component.empty()
+                .append(Component.literal("\u00a78[\u00a79400\u00a78] \u00a76[MVP\u00a7c++\u00a76] "))
+                .append(Component.literal("eldritt"));
+        assertEquals("\u00a78[\u00a79400\u00a78] [ARCH] eldritt", style(tab, Nametags.RankAt.FIRST, "eldritt").getString());
+        // But a name glued to letters after a code is still not a word of its own.
+        assertEquals(-1, Nametags.findWord("\u00a76xeldritt", "eldritt"));
+        assertEquals(2, Nametags.findWord("\u00a76eldritt", "eldritt"));
     }
 
     /** How many letters carry {@code name} as their insertion (the mark of a styled name). */
