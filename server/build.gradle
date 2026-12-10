@@ -1,0 +1,39 @@
+plugins {
+    id 'application'
+}
+
+group = 'com.eldrit'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.postgresql:postgresql:42.7.7'
+    implementation 'com.google.code.gson:gson:2.13.1'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.13.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    // Runs on the VPS's Java 21.
+    options.release = 21
+}
+
+application {
+    mainClass = 'com.eldrit.archfein.server.Main'
+}
+
+layout.buildDirectory = file("${System.getProperty('java.io.tmpdir')}/archfein-server-build")
+
+test {
+    useJUnitPlatform()
+}

@@ -1,0 +1,93 @@
+plugins {
+    // Loom for unobfuscated Minecraft (26.x ships with real names, so there is no remapping step).
+    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
+}
+
+// `-Pcompat` builds against the newer Minecraft (26.3) instead, into its own folder. The shipped jar is the
+// normal (26.2) build; the compat build only proves the same code links against 26.3 too (see README).
+def compat = project.hasProperty('compat')
+def mcVersion = compat ? project.compat_minecraft_version : project.minecraft_version
+def fabricVersion = compat ? project.compat_fabric_version : project.fabric_version
+
+version = project.mod_version
+group = project.maven_group
+
+// The project sits inside OneDrive, which holds files under build/ open while it syncs and breaks
+// Gradle's clean step. Build output goes to the temp folder instead.
+layout.buildDirectory = file("${System.getProperty('java.io.tmpdir')}/archfein-build${compat ? '-compat' : ''}")
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.fabricmc.net/' }
+}
+
+// Development-only code (the screenshot tour). Never part of the built jar.
+sourceSets {
+    dev {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
+loom {
+    mods {
+        archfein {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.dev
+        }
+    }
+    runs {
+        client {
+            runDir = "${System.getProperty('java.io.tmpdir')}/archfein-run"
+            programArgs "--width", "1280", "--height", "720"
+        }
+        // `gradlew runTour`: opens every menu page, screenshots each into the run folder's screenshots/, quits.
+        tour {
+            client()
+            configName = "Screenshot Tour"
+            source sourceSets.dev
+            runDir = "${System.getProperty('java.io.tmpdir')}/archfein-run"
+            programArgs "--width", "1280", "--height", "720"
+            vmArg "-Darchfein.tour=true"
+        }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${mcVersion}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabricVersion}"
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand 'version': project.version, 'loader_version': project.loader_version
+    }
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+jar {
+    from('LICENSE') { rename { "${it}_${project.archives_base_name}" } }
+}

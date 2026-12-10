@@ -1,0 +1,20 @@
+[Unit]
+Description=Archfein server (leaderboards, nametags, VIP)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=archfein
+Group=archfein
+EnvironmentFile=/etc/archfein/server.env
+ExecStart=/opt/archfein-server/bin/archfein-server
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/archfein
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

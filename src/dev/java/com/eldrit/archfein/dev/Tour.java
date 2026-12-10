@@ -1,0 +1,156 @@
+package com.eldrit.archfein.dev;
+
+import com.eldrit.archfein.Tracker;
+import com.eldrit.archfein.achievements.Achievements;
+import com.eldrit.archfein.core.DropType;
+import com.eldrit.archfein.data.DropRecord;
+import com.eldrit.archfein.gui.ArchScreen;
+import com.eldrit.archfein.hud.HudEditScreen;
+import com.eldrit.archfein.hud.Popups;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Development only (never in the built jar): `gradlew runTour` fills a session with sample drops, opens every
+ * page of the menu and the HUD editor, screenshots each into run/screenshots, and quits.
+ */
+public final class Tour {
+    private static final int SETTLE_TICKS = 25;
+
+    private static final List<Runnable> STEPS = new ArrayList<>();
+    private static int step = -1;
+    private static int wait = 60;
+    private static boolean started;
+
+    private Tour() {
+    }
+
+    public static void start() {
+        ClientTickEvents.END_CLIENT_TICK.register(Tour::tick);
+    }
+
+    private static void tick(Minecraft mc) {
+        if (!started) {
+            if (!(mc.gui.screen() instanceof TitleScreen)) return;
+            started = true;
+            sampleData();
+            STEPS.add(() -> mc.gui.setScreen(new ArchScreen(null, ArchScreen.Page.HOME)));
+            STEPS.add(() -> shot(mc));
+            STEPS.add(() -> mc.gui.setScreen(new ArchScreen(null, ArchScreen.Page.TRACKER)));
+            STEPS.add(() -> shot(mc));
+            STEPS.add(() -> mc.gui.setScreen(new ArchScreen(null, ArchScreen.Page.ACHIEVEMENTS)));
+            STEPS.add(() -> shot(mc));
+            STEPS.add(() -> {
+                var o = com.eldrit.archfein.config.Config.get().online;
+                o.vipRank = "ARCH";
+                o.vipRankColors = new java.util.ArrayList<>(java.util.List.of("#FFF1A8", "#FFB800", "#FF8A00"));
+                o.vipRankAnimation = "shine";
+                o.vipColors = new java.util.ArrayList<>(java.util.List.of("#FF2A00", "#FF8A00", "#FFE45C"));
+                o.vipAnimation = "flicker";
+                NAME_SCREEN[0] = new ArchScreen(null, ArchScreen.Page.NAME).editingColour("name", 1);
+                mc.gui.setScreen(NAME_SCREEN[0]);
+            });
+            STEPS.add(() -> shot(mc));
+            STEPS.add(() -> NAME_SCREEN[0].mouseScrolled(0, 0, 0, -9));
+            STEPS.add(() -> shot(mc));
+            STEPS.add(() -> mc.gui.setScreen(new ArchScreen(null, ArchScreen.Page.SETTINGS)));
+            STEPS.add(() -> shot(mc));
+            STEPS.add(() -> {
+                mc.gui.setScreen(new HudEditScreen(null));
+                Popups.achievement(Achievements.byId("double_judgement_core"));
+            });
+            STEPS.add(() -> shot(mc));
+            // Then into a test world for the player coin-flip scene, frozen at key moments.
+            STEPS.add(() -> {
+                // A clean screen even if the window loses focus: no pause menu, no tutorial toasts.
+                mc.options.pauseOnLostFocus = false;
+                mc.options.tutorialStep = net.minecraft.client.tutorial.TutorialSteps.NONE;
+                createWorld(mc);
+            });
+            STEPS.add(() -> waitForWorld = true);
+            // One flip at full speed, timing every frame.
+            STEPS.add(() -> {
+                com.eldrit.archfein.hud.CoinFlip.logFrames = true;
+                com.eldrit.archfein.hud.CoinFlip.preview(com.eldrit.archfein.core.DropType.DOUBLED, "Warden Heart");
+            });
+            for (int i = 0; i < 4; i++) STEPS.add(() -> { });
+            for (com.eldrit.archfein.core.DropType type : com.eldrit.archfein.core.DropType.values()) {
+                for (float at : new float[]{120, 420, 800, 1150, 1800, 2450, 2780, 3050, 3600, 4300}) {
+                    STEPS.add(() -> {
+                        com.eldrit.archfein.hud.CoinFlip.frozenAt = at;
+                        com.eldrit.archfein.hud.CoinFlip.flush();
+                        com.eldrit.archfein.hud.CoinFlip.preview(type, "Warden Heart");
+                        com.eldrit.archfein.Archfein.LOG.info("TOUR SHOT coin {} at {}ms", type, at);
+                    });
+                    STEPS.add(() -> shot(mc));
+                }
+            }
+            STEPS.add(mc::stop);
+        }
+        if (waitForWorld) {
+            if (mc.player == null || mc.level == null || mc.gui.screen() != null) return;
+            if (++worldTicks < 120) return;
+            waitForWorld = false;
+        }
+        if (--wait > 0) return;
+        step++;
+        if (step >= STEPS.size()) return;
+        STEPS.get(step).run();
+        wait = SETTLE_TICKS;
+    }
+
+    private static boolean waitForWorld;
+    private static int worldTicks;
+
+    /** A flat creative test world (made fresh each run). */
+    private static void createWorld(Minecraft mc) {
+        String name = "ArchfeinTour" + System.currentTimeMillis();
+        mc.createWorldOpenFlows().createFreshLevel(name,
+                new net.minecraft.world.level.LevelSettings(name, net.minecraft.world.level.GameType.CREATIVE,
+                        net.minecraft.world.level.LevelSettings.DifficultySettings.DEFAULT, true,
+                        net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
+                net.minecraft.world.level.levelgen.WorldOptions.testWorldWithRandomSeed(),
+                net.minecraft.world.level.levelgen.presets.WorldPresets::createTestWorldDimensions,
+                mc.gui.screen());
+    }
+
+    private static final ArchScreen[] NAME_SCREEN = new ArchScreen[1];
+
+    private static void shot(Minecraft mc) {
+        Screenshot.grab(mc, false);
+    }
+
+    private static void sampleData() {
+        Tracker.resetAll();
+        long now = System.currentTimeMillis();
+        Object[][] drops = {
+                {DropType.DELETED, "Revenant Flesh", 4.0, 64},
+                {DropType.DOUBLED, "Warden Heart", 38_220_000.0, 1},
+                {DropType.DELETED, "Enchanted Rotten Flesh", 1_250.0, 3},
+                {DropType.DOUBLED, "Foul Flesh", 22_000.0, 1},
+                {DropType.DELETED, "Judgement Core", 812_000_000.0, 1},
+                {DropType.DOUBLED, "Scythe Blade", 1_150_000_000.0, 1},
+                {DropType.DOUBLED, "End Stone Idol", 17_334_806.0, 1},
+                {DropType.DELETED, "Archfiend Dye", 905_000_000.0, 1},
+                {DropType.DOUBLED, "Revenant Flesh", 4.0, 64},
+        };
+        int i = drops.length;
+        for (Object[] d : drops) {
+            DropRecord r = new DropRecord();
+            r.at = now - (i--) * 95_000L;
+            r.type = (DropType) d[0];
+            r.item = (String) d[1];
+            r.amount = (Integer) d[3];
+            r.coins = (Double) d[2] * r.amount;
+            r.priced = true;
+            r.dye = r.item.endsWith(" Dye");
+            if (r.dye) r.odds = "1/100,000 (0.001%)";
+            Tracker.record(r);
+        }
+    }
+}
