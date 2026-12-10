@@ -50,9 +50,15 @@ class NametagsTest {
     }
 
     @Test
-    void aNameAlreadyStyledIsLeftAlone() {
-        Component once = style(Component.literal("[397] eldritt"), Nametags.RankAt.FIRST, "eldritt");
-        assertSame(once, style(once, Nametags.RankAt.FIRST, "eldritt"));
+    void minecraftsDisplayNameIsStyledThoughItCarriesTheNameAsInsertion() {
+        // Player.getDisplayName(): team prefix + name + suffix, all with the player's name as insertion.
+        Style vanilla = Style.EMPTY.withInsertion("eldritt");
+        Component display = Component.empty().withStyle(vanilla)
+                .append(Component.literal("[397] "))
+                .append(Component.literal("eldritt"))
+                .append(Component.literal(" \u2672"));
+        Component out = style(display, Nametags.RankAt.FIRST, "eldritt");
+        assertEquals("[397] [ARCH] eldritt \u2672", out.getString());
     }
 
     @Test

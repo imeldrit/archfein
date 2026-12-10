@@ -368,6 +368,11 @@ public final class Online {
         CHAT_VIPS.put(name.toLowerCase(java.util.Locale.ROOT), new Tag(name, "none", 0, 0, true, style));
     }
 
+    /** The dev tour only: what the server would say about a player nearby. */
+    public static void putTag(UUID uuid, Tag tag) {
+        TAGS.put(uuid, tag);
+    }
+
     /**
      * Every name that gets a style: the VIPs the server listed, VIPs nearby, and you if you're one (others only
      * with "show other players' lines" on).

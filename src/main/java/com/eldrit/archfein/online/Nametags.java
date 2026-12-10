@@ -95,8 +95,8 @@ public final class Nametags {
     /**
      * {@code original} with each whole-word occurrence of one of {@code names} replaced by that VIP's styled name.
      * The styled letters keep the click and hover of the plain name (Hypixel's profile link) and carry the name as
-     * their insertion: that marks them, so a name already styled is never styled again (or given a second rank),
-     * and {@link ChatNames} knows which letters to animate. Returns {@code original} itself when nothing matched.
+     * their insertion, so {@link ChatNames} knows which letters to animate. (Minecraft gives a player's whole
+     * display name that insertion too, so it can't tell a name already styled: style each text once, fresh.) Returns {@code original} itself when nothing matched.
      */
     public static Component styleAll(Component original, List<String> names, Function<String, VipNames.Style> lookup,
                                      RankAt rankAt) {
@@ -119,7 +119,6 @@ public final class Nametags {
             VipNames.Style style = null;
             for (int at = lower.indexOf(needle); at >= 0; at = lower.indexOf(needle, at + 1)) {
                 if (!isWord(lower, at, needle.length())) continue;
-                if (name.equalsIgnoreCase(styleAt(styles, texts, at).getInsertion())) continue;   // already styled
                 if (style == null) style = lookup.apply(name);
                 if (style == null) break;
                 matches.add(new Match(at, at + needle.length(), name, style));
@@ -163,15 +162,6 @@ public final class Nametags {
             pos = to;
         }
         return out;
-    }
-
-    private static Style styleAt(List<Style> styles, List<String> texts, int at) {
-        int pos = 0;
-        for (int i = 0; i < texts.size(); i++) {
-            pos += texts.get(i).length();
-            if (at < pos) return styles.get(i);
-        }
-        return Style.EMPTY;
     }
 
     /** Where {@code name} appears in {@code text} as a whole word (any case), or -1. */

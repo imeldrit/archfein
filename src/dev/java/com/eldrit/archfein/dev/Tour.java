@@ -136,6 +136,24 @@ public final class Tour {
                 WATCH[0] = false;
                 com.eldrit.archfein.config.Config.get().flipMinPrice = 0;
             });
+            // A VIP over their head: a mannequin (drawn like a player), styled, with the leaderboard line above.
+            STEPS.add(() -> mc.player.connection.sendCommand(
+                    "summon minecraft:mannequin ^ ^ ^3 {CustomName:\"Notch\",CustomNameVisible:1b,immovable:1b}"));
+            STEPS.add(() -> {
+                com.eldrit.archfein.online.VipNames.Style notch = new com.eldrit.archfein.online.VipNames.Style("ARCH",
+                        new int[]{0xFFF1A8, 0xFFB800, 0xFF8A00}, "shine", new int[]{0xFF2A00, 0xFF8A00, 0xFFE45C}, "wave", 1.5, true);
+                com.eldrit.archfein.online.Online.putChatVip("Notch", notch);
+                int found = 0;
+                for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
+                    if (e instanceof net.minecraft.world.entity.decoration.Mannequin) {
+                        com.eldrit.archfein.online.Online.putTag(e.getUUID(), new com.eldrit.archfein.online.Online.Tag(
+                                "Notch", "lost", 1.2e9, 3, true, notch));
+                        found++;
+                    }
+                }
+                com.eldrit.archfein.Archfein.LOG.info("TOUR NAMETAG mannequins: {}", found);
+            });
+            STEPS.add(() -> shot(mc));
             // A VIP name in chat: styled when the line arrives, animated while chat is drawn.
             STEPS.add(() -> {
                 com.eldrit.archfein.online.Online.putChatVip("Notch", new com.eldrit.archfein.online.VipNames.Style("ARCH",

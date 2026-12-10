@@ -36,6 +36,20 @@ class ChatNamesTest {
     }
 
     @Test
+    void aMarkCoveringMoreThanTheNameStillAnimatesJustTheName() {
+        Online.putChatVip("eldritt", NametagsTest.STYLE);
+        Style marked = Style.EMPTY.withInsertion("eldritt").withColor(TextColor.fromRgb(0x123456));
+        List<Integer> colours = colours(FormattedCharSequence.composite(List.of(
+                FormattedCharSequence.forward("[MVP++] [ARCH] eldritt \u2672", marked),
+                FormattedCharSequence.forward(": hi", Style.EMPTY))));
+        assertEquals(0x123456, colours.get(0));                      // Hypixel's rank untouched
+        assertEquals(0xFFAA00, colours.get(8));                      // "[" of the custom rank
+        assertEquals(0xFF0000, colours.get(15));                     // first letter of the name
+        assertEquals(0x0000FF, colours.get(21));                     // last letter of the name
+        assertEquals(0x123456, colours.get(23));                     // the icon after it untouched
+    }
+
+    @Test
     void aMentionWithoutTheRankIsColouredToo() {
         Online.putChatVip("eldritt", NametagsTest.STYLE);
         Style marked = Style.EMPTY.withInsertion("eldritt");

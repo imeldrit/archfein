@@ -6,6 +6,7 @@
   "client": [
     "AvatarRendererMixin",
     "AvatarRenderStateMixin",
+    "EntityRendererMixin",
     "GuiMessageLineMixin",
     "HudSidebarMixin",
     "HumanoidModelMixin",
